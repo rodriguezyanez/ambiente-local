@@ -1,0 +1,660 @@
+version: '3.8'
+
+services:
+  # Zookeeper - Requerido por Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: svbo-local-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - svbo-local-network
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: svbo-local-kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 300000
+    volumes:
+      - svbo-local-kafka-data:/var/lib/kafka/data
+    networks:
+      - svbo-local-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # Kafka UI - Herramienta visual para administrar Kafka
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: svbo-local-kafka-ui
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    networks:
+      - svbo-local-network
+
+  # Inicializador de tópicos Kafka
+  kafka-init:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: svbo-local-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo 'Esperando a que Kafka esté completamente disponible...'
+        sleep 10
+
+        echo 'Creando tópicos de Kafka...'
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-notificacion \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-notificacion \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-orden-pago \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-orden-pago \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-preliquidacion \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-preliquidacion \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-resultado-proceso \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-resultado-proceso \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-retenciones \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-retenciones \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-transfer \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-transfer \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-liqsvbo-validacion-op \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic dlq-bysf-liqsvbo-validacion-op \
+          --partitions 1 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-itau-transfer \
+          --partitions 3 \
+          --replication-factor 1
+
+        kafka-topics --create --if-not-exists \
+          --bootstrap-server kafka:29092 \
+          --topic bysf-itau-transfer-dlq \
+          --partitions 1 \
+          --replication-factor 1
+
+        echo 'Tópicos creados exitosamente. Listando tópicos:'
+        kafka-topics --list --bootstrap-server kafka:29092
+
+        echo 'Inicialización de Kafka completada.'
+    networks:
+      - svbo-local-network
+
+  # PostgreSQL 16
+  postgres:
+    image: postgres:16
+    container_name: svbo-local-postgres
+    environment:
+      POSTGRES_DB: contable
+      POSTGRES_USER: bysf_user
+      POSTGRES_PASSWORD: svbo_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - svbo-local-postgres-data:/var/lib/postgresql/data
+    networks:
+      - svbo-local-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bysf_user -d contable"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # dbmate - Migraciones ambiente desarrollo
+  dbmate-desarrollo:
+    image: ghcr.io/amacneil/dbmate:latest
+    container_name: svbo-local-dbmate-desarrollo
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgres://bysf_user:svbo_password@postgres:5432/contable?sslmode=disable
+    volumes:
+      - ./db/migrations/desarrollo:/db/migrations
+    command: ["--schema-migrations-table", "schema_migrations_desarrollo", "up"]
+    networks:
+      - svbo-local-network
+
+  # dbmate - Migraciones ambiente QA
+  dbmate-qa:
+    image: ghcr.io/amacneil/dbmate:latest
+    container_name: svbo-local-dbmate-qa
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgres://bysf_user:svbo_password@postgres:5432/contable?sslmode=disable
+    volumes:
+      - ./db/migrations/qa:/db/migrations
+    command: ["--schema-migrations-table", "schema_migrations_qa", "up"]
+    networks:
+      - svbo-local-network
+
+  # dbmate - Migraciones ambiente produccion
+  dbmate-produccion:
+    image: ghcr.io/amacneil/dbmate:latest
+    container_name: svbo-local-dbmate-produccion
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - DATABASE_URL=postgres://bysf_user:svbo_password@postgres:5432/contable?sslmode=disable
+    volumes:
+      - ./db/migrations/produccion:/db/migrations
+    command: ["--schema-migrations-table", "schema_migrations_produccion", "up"]
+    networks:
+      - svbo-local-network
+
+  # LocalStack - Emulador de servicios AWS (S3, DynamoDB, Redshift, Lambda, CloudWatch)
+  localstack:
+    image: localstack/localstack:3.0
+    container_name: svbo-local-localstack
+    ports:
+      - "4566:4566"            # LocalStack Gateway
+      - "4510-4559:4510-4559"  # Rango de puertos externos
+    environment:
+      - SERVICES=ssm,secretsmanager,cloudwatch
+      - DEBUG=1
+      - DOCKER_HOST=unix:///var/run/docker.sock
+      - AWS_DEFAULT_REGION=us-east-2
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - PERSISTENCE=1
+      - SKIP_SSL_CERT_DOWNLOAD=1
+      - LAMBDA_EXECUTOR=docker
+      - LAMBDA_REMOTE_DOCKER=false
+    volumes:
+      - "svbo-local-localstack-data:/var/lib/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+    networks:
+      - svbo-local-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:4566/_localstack/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # LocalStack Init - Carga parámetros SSM y secretos de Secrets Manager
+  localstack-init:
+    image: amazon/aws-cli:latest
+    container_name: svbo-local-localstack-init
+    depends_on:
+      localstack:
+        condition: service_healthy
+    environment:
+      - AWS_DEFAULT_REGION=us-east-2
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+    entrypoint: [ "/bin/sh", "-c" ]
+    command:
+      - |
+        echo 'Cargando parámetros en SSM Parameter Store...'
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/spring.datasource.url" \
+          --value "jdbc:postgresql://localhost:5432/contable" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/spring.datasource.username" \
+          --value "bysf_user" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.mcs-transfer.base-url" \
+          --value "http://localhost:8080" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.mcs-transfer.context-path" \
+          --value "/mcs-bysf-itau-tef" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.mcs-transfer.connect-timeout-ms" \
+          --value "5000" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.mcs-transfer.response-timeout-ms" \
+          --value "15000" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.transfer.page-size-max" \
+          --value "100" \
+          --type "String" \
+          --overwrite
+        
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.transfer.page-size-default" \
+          --value "20" \
+          --type "String" \
+          --overwrite
+        
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef-admin/app.name" \
+          --value "mcs-bysf-itau-tef-admin" \
+          --type "String" \
+          --overwrite
+
+        # --- mcs-bysf-itau-tef ---
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.datasource.url" \
+          --value "jdbc:postgresql://localhost:5432/contable" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.datasource.username" \
+          --value "bysf_user" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.bootstrap-servers" \
+          --value "localhost:9092" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.environment" \
+          --value "desa" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.kafka.topic.input" \
+          --value "bysf-itau-transfer" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.kafka.topic.dlt" \
+          --value "bysf-itau-transfer-dlq" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.client.base-url" \
+          --value "https://gw.sb.apis.itau.cl" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.client.connect-timeout-ms" \
+          --value "5000" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.client.response-timeout-ms" \
+          --value "15000" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.consumer.auto-offset-reset" \
+          --value "earliest" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.consumer.group-id" \
+          --value "group-id-itau-transfer" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.consumer.properties.request.timeout.ms" \
+          --value "30000" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.consumer.properties.max.poll.interval.ms" \
+          --value "300000" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.consumer.properties.max.poll.records" \
+          --value "1" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.producer.retries" \
+          --value "3" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.producer.compression-type" \
+          --value "none" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.producer.properties.buffer.memory" \
+          --value "5242880" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.producer.properties.max.request.size" \
+          --value "1048576" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.properties.security.protocol" \
+          --value "PLAINTEXT" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.properties.sasl.mechanism" \
+          --value "PLAIN" \
+          --type "String" \
+          --overwrite
+
+        # sasl.jaas.config se omite para local (SSM no acepta vacío; @Value usa default ":" en KafkaConfig)
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/spring.kafka.properties.client.dns.lookup" \
+          --value "use_all_dns_ips" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.ibm-client-id" \
+          --value "mock-ibm-client-id" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.ibm-client-secret" \
+          --value "mock-ibm-client-secret" \
+          --type "SecureString" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.channel-id" \
+          --value "11" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.internal-id" \
+          --value "11" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.application" \
+          --value "TestBYSF" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.client-id" \
+          --value "900000049" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.itau.mock.agreement" \
+          --value "866986585" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.ssm.channel-id-param" \
+          --value "ms/desa/config/itau-tef/channel-id" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.ssm.internal-id-param" \
+          --value "ms/desa/config/itau-tef/internal-id" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.ssm.application-param" \
+          --value "ms/desa/config/itau-tef/application" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.ssm.client-id-param" \
+          --value "ms/desa/config/itau-tef/client-id" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.ssm.agreement-param" \
+          --value "ms/desa/config/itau-tef/agreement" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.ssm.use-local-mock" \
+          --value "true" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.secrets-manager.itau-credentials-secret" \
+          --value "ms/desa/api/itau-tef/credentials" \
+          --type "String" \
+          --overwrite
+
+        aws ssm put-parameter \
+          --endpoint-url http://localstack:4566 \
+          --name "/config/mcs-bysf-itau-tef/app.aws.secrets-manager.use-local-mock" \
+          --value "true" \
+          --type "String" \
+          --overwrite
+
+        echo 'Cargando secretos en Secrets Manager...'
+
+        aws secretsmanager delete-secret \
+          --endpoint-url http://localstack:4566 \
+          --secret-id "/secret/mcs-bysf-itau-tef-admin" \
+          --force-delete-without-recovery 2>/dev/null || true
+
+        aws secretsmanager create-secret \
+          --endpoint-url http://localstack:4566 \
+          --name "/secret/mcs-bysf-itau-tef-admin" \
+          --secret-string '{"spring.datasource.password":"svbo_password"}'
+
+        aws secretsmanager delete-secret \
+          --endpoint-url http://localstack:4566 \
+          --secret-id "ms/desa/api/itau-tef/credentials" \
+          --force-delete-without-recovery 2>/dev/null || true
+
+        aws secretsmanager create-secret \
+          --endpoint-url http://localstack:4566 \
+          --name "ms/desa/api/itau-tef/credentials" \
+          --secret-string '{"ibm-client-id":"mock-ibm-client-id","ibm-client-secret":"mock-ibm-client-secret"}'
+
+        aws secretsmanager delete-secret \
+          --endpoint-url http://localstack:4566 \
+          --secret-id "/secret/mcs-bysf-itau-tef" \
+          --force-delete-without-recovery 2>/dev/null || true
+
+        # sasl.jaas.config se omite en local — perfil local usa PLAINTEXT y no requiere SASL
+        aws secretsmanager create-secret \
+          --endpoint-url http://localstack:4566 \
+          --name "/secret/mcs-bysf-itau-tef" \
+          --secret-string '{"spring.datasource.password":"svbo_password"}'
+
+        echo 'Inicialización de LocalStack completada.'
+    networks:
+      - svbo-local-network
+
+networks:
+  svbo-local-network:
+    driver: bridge
+    name: svbo-local-network
+
+volumes:
+  svbo-local-kafka-data:
+  svbo-local-postgres-data:
+  svbo-local-localstack-data:

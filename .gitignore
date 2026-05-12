@@ -1,0 +1,22 @@
+# Archivos de ambiente local
+.env
+.env.local
+.env.qa
+
+# Logs de Docker
+*.log
+
+# Datos persistentes (opcional - descomentar si no quieres versionar datos)
+# localstack-data/
+# kafka-data/
+# zookeeper-data/
+
+# IDE
+.idea/
+
+# Claude Code
+.claude/
+
+# Archivos no esenciales
+backup-config/
+docker-compose-felipe.yml
